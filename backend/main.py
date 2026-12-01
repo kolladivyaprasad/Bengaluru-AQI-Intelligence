@@ -3,11 +3,12 @@ from backend.chatbot import router as chatbot_router
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
+from typing import List, Optional
 
 import csv
 import statistics
@@ -28,7 +29,7 @@ app.include_router(chatbot_router)
 
 
 # ==================================================
-# 2. FRONTEND COMMUNICATION
+# 2. FRONTEND COMMUNICATION - CORS
 # ==================================================
 
 app.add_middleware(
@@ -36,7 +37,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "https://bengaluru-aqi-dashboard.vercel.app"
+        "https://bengaluru-aqi-dashboard.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -50,9 +51,7 @@ app.add_middleware(
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-CSV_FILE = (
-    BASE_DIR / "data" / "live" / "live_aqi_readings.csv"
-)
+CSV_FILE = BASE_DIR / "data" / "live" / "live_aqi_readings.csv"
 
 
 # ==================================================
@@ -135,31 +134,16 @@ def prepare_location(row):
     return {
         "location_id": row.get("location_id"),
         "location_name": row.get("location_name"),
-
-        "latitude": to_number(
-            row.get("requested_latitude")
-        ),
-
-        "longitude": to_number(
-            row.get("requested_longitude")
-        ),
-
+        "latitude": to_number(row.get("requested_latitude")),
+        "longitude": to_number(row.get("requested_longitude")),
         "aqi": aqi,
         "category": category(aqi),
-
         "pm2_5": to_number(row.get("pm2_5")),
         "pm10": to_number(row.get("pm10")),
-        "nitrogen_dioxide": to_number(
-            row.get("nitrogen_dioxide")
-        ),
+        "nitrogen_dioxide": to_number(row.get("nitrogen_dioxide")),
         "ozone": to_number(row.get("ozone")),
-        "carbon_monoxide": to_number(
-            row.get("carbon_monoxide")
-        ),
-        "sulphur_dioxide": to_number(
-            row.get("sulphur_dioxide")
-        ),
-
+        "carbon_monoxide": to_number(row.get("carbon_monoxide")),
+        "sulphur_dioxide": to_number(row.get("sulphur_dioxide")),
         "observation_time": row.get("observation_time"),
         "fetched_at_ist": row.get("fetched_at_ist"),
         "data_source": row.get("data_source")
@@ -185,10 +169,7 @@ def get_json(url, timeout=25):
     try:
 
         with urlopen(request, timeout=timeout) as response:
-
-            return json.loads(
-                response.read().decode("utf-8")
-            )
+            return json.loads(response.read().decode("utf-8"))
 
     except HTTPError as exc:
 
@@ -263,10 +244,7 @@ def sample_route_coordinates(coordinates, maximum=5):
         for i in range(maximum)
     ]
 
-    return [
-        coordinates[index]
-        for index in indices
-    ]
+    return [coordinates[index] for index in indices]
 
 
 # ==================================================
@@ -282,15 +260,8 @@ def get_route_air_quality(all_points):
             detail="No route coordinates were available."
         )
 
-    latitudes = ",".join(
-        str(point[1])
-        for point in all_points
-    )
-
-    longitudes = ",".join(
-        str(point[0])
-        for point in all_points
-    )
+    latitudes = ",".join(str(point[1]) for point in all_points)
+    longitudes = ",".join(str(point[0]) for point in all_points)
 
     params = urlencode({
         "latitude": latitudes,
@@ -314,10 +285,7 @@ def get_route_air_quality(all_points):
     for item in response:
 
         current = item.get("current", {})
-
-        aqi = to_number(
-            current.get("us_aqi")
-        )
+        aqi = to_number(current.get("us_aqi"))
 
         values.append({
             "aqi": aqi,
@@ -332,27 +300,22 @@ def get_route_air_quality(all_points):
 # ==================================================
 
 ROUTING_PROFILES = {
-
     "driving": {
         "server": "routed-car",
         "label": "Driving"
     },
-
     "walking": {
         "server": "routed-foot",
         "label": "Walking"
     },
-
     "cycling": {
         "server": "routed-bike",
         "label": "Cycling"
     },
-
     "scooter": {
         "server": "routed-car",
         "label": "Scooter / motor-vehicle route"
     }
-
 }
 
 
@@ -363,11 +326,8 @@ ROUTING_PROFILES = {
 class CleanRouteRequest(BaseModel):
 
     origin: str
-
     destination: str
-
     travel_mode: str = "driving"
-
     health_preference: str = "none"
 
 
@@ -397,10 +357,7 @@ def get_osm_route(origin, destination, travel_mode):
         f"{coordinates}?{params}"
     )
 
-    route_response = get_json(
-        route_url,
-        timeout=30
-    )
+    route_response = get_json(route_url, timeout=30)
 
     if route_response.get("code") != "Ok":
 
@@ -431,16 +388,12 @@ def get_osm_route(origin, destination, travel_mode):
 def evaluate_routes(raw_routes):
 
     route_samples = []
-
     all_points = []
 
     for index, route in enumerate(raw_routes):
 
         geometry = route.get("geometry", {})
-
-        route_coordinates = geometry.get(
-            "coordinates", []
-        )
+        route_coordinates = geometry.get("coordinates", [])
 
         samples = sample_route_coordinates(
             route_coordinates,
@@ -464,29 +417,22 @@ def evaluate_routes(raw_routes):
             detail="Could not sample the returned route geometry."
         )
 
-    # One air-quality request for all route points.
     aqi_values = get_route_air_quality(all_points)
 
     if len(aqi_values) != len(all_points):
 
         raise HTTPException(
             status_code=502,
-            detail=(
-                "Air-quality data was incomplete "
-                "for the route points."
-            )
+            detail="Air-quality data was incomplete for the route points."
         )
 
     cursor = 0
-
     evaluated_routes = []
 
     for route_info in route_samples:
 
         route_index = route_info["route_index"]
-
         route = raw_routes[route_index]
-
         sample_count = len(route_info["samples"])
 
         route_aqi_values = aqi_values[
@@ -506,45 +452,24 @@ def evaluate_routes(raw_routes):
             if valid_aqi else None
         )
 
-        duration_minutes = round(
-            route["duration"] / 60,
-            1
-        )
+        duration_minutes = round(route["duration"] / 60, 1)
+        distance_km = round(route["distance"] / 1000, 2)
 
-        distance_km = round(
-            route["distance"] / 1000,
-            2
-        )
-
-        # Relative comparison index, not a medical dose.
         exposure_score = (
-            round(
-                average_aqi * duration_minutes,
-                2
-            )
+            round(average_aqi * duration_minutes, 2)
             if average_aqi is not None else None
         )
 
         evaluated_routes.append({
-
             "id": f"route-{route_index + 1}",
-
             "name": f"Route {route_index + 1}",
-
             "duration_minutes": duration_minutes,
-
             "distance_km": distance_km,
-
             "average_aqi": average_aqi,
-
             "exposure_score": exposure_score,
-
             "aqi_category": category(average_aqi),
-
             "geometry": route.get("geometry"),
-
             "sampled_aqi": route_aqi_values
-
         })
 
     if not evaluated_routes:
@@ -554,7 +479,6 @@ def evaluate_routes(raw_routes):
             detail="No routes could be evaluated."
         )
 
-    # Lowest AQI-time index first.
     evaluated_routes.sort(
         key=lambda item: (
             item["exposure_score"] is None,
@@ -575,9 +499,7 @@ def evaluate_routes(raw_routes):
 def clean_routes(request: CleanRouteRequest):
 
     origin_text = request.origin.strip()
-
     destination_text = request.destination.strip()
-
     travel_mode = request.travel_mode.strip().lower()
 
     if not origin_text or not destination_text:
@@ -587,16 +509,13 @@ def clean_routes(request: CleanRouteRequest):
             detail="Both origin and destination are required."
         )
 
-    # Public transport requires transit timetable data.
-    # Do not substitute a road route for a bus or metro journey.
     if travel_mode == "public_transport":
 
         raise HTTPException(
             status_code=501,
             detail=(
                 "Public transport routing is not yet configured. "
-                "A verified Bengaluru bus and metro timetable "
-                "feed is required."
+                "A verified Bengaluru bus and metro timetable feed is required."
             )
         )
 
@@ -605,29 +524,23 @@ def clean_routes(request: CleanRouteRequest):
         raise HTTPException(
             status_code=400,
             detail=(
-                "Unsupported travel mode. "
-                "Choose driving, walking, cycling, "
-                "scooter or public_transport."
+                "Unsupported travel mode. Choose driving, walking, "
+                "cycling, scooter or public_transport."
             )
         )
 
-    # Geocode origin.
     origin = geocode_location(origin_text)
 
-    # Nominatim public service usage limit.
     time.sleep(1.1)
 
-    # Geocode destination.
     destination = geocode_location(destination_text)
 
-    # Get actual route geometry for selected mode.
     raw_routes = get_osm_route(
         origin,
         destination,
         travel_mode
     )
 
-    # Evaluate routes using estimated AQI.
     evaluated_routes = evaluate_routes(raw_routes)
 
     recommended = next(
@@ -656,20 +569,12 @@ def clean_routes(request: CleanRouteRequest):
         )
 
     limitations = [
-
         "Air-quality values are model estimates at sampled route points.",
-
         "They are not direct roadside measurements.",
-
         "The exposure index is a relative comparison, not a medical dose.",
-
         "Route durations do not include live traffic.",
-
-        "Scooter mode uses a motor-vehicle routing profile and "
-        "does not guarantee scooter-specific road restrictions.",
-
+        "Scooter mode uses a motor-vehicle routing profile and does not guarantee scooter-specific road restrictions.",
         "Alternative routes depend on the routing service's availability."
-
     ]
 
     if travel_mode in ("walking", "cycling"):
@@ -680,42 +585,25 @@ def clean_routes(request: CleanRouteRequest):
         )
 
     return {
-
         "origin": origin,
-
         "destination": destination,
-
         "travel_mode": travel_mode,
-
-        "travel_mode_label": ROUTING_PROFILES[
-            travel_mode
-        ]["label"],
-
+        "travel_mode_label": ROUTING_PROFILES[travel_mode]["label"],
         "routes": evaluated_routes,
-
         "recommended_route_id": (
             recommended["id"] if recommended else None
         ),
-
         "recommendation": recommendation,
-
         "comparison_method": (
             "Estimated average US AQI multiplied by travel time "
             "(AQI-minutes; relative comparison only)."
         ),
-
         "data_source": [
-
             "OpenStreetMap Nominatim",
-
             "FOSSGIS OpenStreetMap routing service",
-
             "Open-Meteo Air Quality API"
-
         ],
-
         "limitations": limitations
-
     }
 
 
@@ -813,30 +701,14 @@ def summary():
     )
 
     return {
-
         "city": "Bengaluru",
-
         "location_count": len(locations_data),
-
-        "average_aqi": round(
-            statistics.mean(valid),
-            2
-        ),
-
+        "average_aqi": round(statistics.mean(valid), 2),
         "highest_aqi": highest,
-
         "lowest_aqi": lowest,
-
-        "observation_time": rows[0].get(
-            "observation_time"
-        ),
-
-        "data_source": rows[0].get(
-            "data_source"
-        ),
-
+        "observation_time": rows[0].get("observation_time"),
+        "data_source": rows[0].get("data_source"),
         "aqi_standard": "US AQI"
-
     }
 
 
@@ -850,19 +722,12 @@ def pollutants():
     rows = load_data()
 
     fields = {
-
         "PM2.5": "pm2_5",
-
         "PM10": "pm10",
-
         "NO2": "nitrogen_dioxide",
-
         "O3": "ozone",
-
         "CO": "carbon_monoxide",
-
         "SO2": "sulphur_dioxide"
-
     }
 
     result = {}
@@ -875,8 +740,7 @@ def pollutants():
         ]
 
         values = [
-            value
-            for value in values
+            value for value in values
             if value is not None
         ]
 
@@ -887,13 +751,10 @@ def pollutants():
 
     return result
 
+
 # ============================================================
 # 22. BREATHESAFE AI - PERSONALIZED HEALTH ADVISORY
 # ============================================================
-
-from pydantic import Field
-from typing import List, Optional
-
 
 BREATHESAFE_LOCATION = {
     "latitude": 12.9716,
@@ -903,6 +764,7 @@ BREATHESAFE_LOCATION = {
 
 
 class HealthProfile(BaseModel):
+
     conditions: List[str] = Field(default_factory=list)
     other_condition: Optional[str] = ""
     advice_for: str = "Myself"
@@ -912,14 +774,15 @@ class HealthProfile(BaseModel):
 
 
 class HealthChatRequest(BaseModel):
+
     question: str
     profile: HealthProfile
     environment: Optional[dict] = None
 
 
-# ------------------------------------------------------------
-# GET LIVE ENVIRONMENTAL CONDITIONS
-# ------------------------------------------------------------
+# ============================================================
+# 23. GET LIVE ENVIRONMENTAL CONDITIONS
+# ============================================================
 
 @app.get("/api/breathe-safe/environment")
 def breathe_safe_environment():
@@ -961,7 +824,6 @@ def breathe_safe_environment():
         if valid_pm10 else None
     )
 
-    # Fetch current weather and forecast independently.
     latitude = BREATHESAFE_LOCATION["latitude"]
     longitude = BREATHESAFE_LOCATION["longitude"]
 
@@ -1000,29 +862,12 @@ def breathe_safe_environment():
     except HTTPException as exc:
         air_quality_error = str(exc.detail)
 
-    current_weather = (
-        weather.get("current", {})
-        if weather else {}
-    )
+    current_weather = weather.get("current", {}) if weather else {}
+    current_air = air_quality.get("current", {}) if air_quality else {}
 
-    current_air = (
-        air_quality.get("current", {})
-        if air_quality else {}
-    )
-
-    # Prefer current API values where available.
-    # Fall back to the existing dataset where possible.
-    current_aqi = to_number(
-        current_air.get("us_aqi")
-    )
-
-    current_pm25 = to_number(
-        current_air.get("pm2_5")
-    )
-
-    current_pm10 = to_number(
-        current_air.get("pm10")
-    )
+    current_aqi = to_number(current_air.get("us_aqi"))
+    current_pm25 = to_number(current_air.get("pm2_5"))
+    current_pm10 = to_number(current_air.get("pm10"))
 
     if current_aqi is None:
         current_aqi = dataset_aqi
@@ -1033,21 +878,12 @@ def breathe_safe_environment():
     if current_pm10 is None:
         current_pm10 = dataset_pm10
 
-    daily_weather = (
-        weather.get("daily", {})
-        if weather else {}
-    )
-
-    hourly_air = (
-        air_quality.get("hourly", {})
-        if air_quality else {}
-    )
+    daily_weather = weather.get("daily", {}) if weather else {}
+    hourly_air = air_quality.get("hourly", {}) if air_quality else {}
 
     forecast = []
 
     forecast_times = daily_weather.get("time", [])
-
-    # Aggregate available hourly AQI values by calendar date.
     hourly_times = hourly_air.get("time", [])
     hourly_aqi = hourly_air.get("us_aqi", [])
 
@@ -1064,7 +900,6 @@ def breathe_safe_environment():
             continue
 
         date = timestamp[:10]
-
         aqi_by_date.setdefault(date, []).append(value)
 
     for index, date in enumerate(forecast_times):
@@ -1082,115 +917,68 @@ def breathe_safe_environment():
         )
 
         forecast.append({
-
             "date": date,
-
             "average_aqi": average_forecast_aqi,
-
             "maximum_aqi": max_forecast_aqi,
-
             "temperature_max": (
-                daily_weather.get(
-                    "temperature_2m_max", []
-                )[index]
-                if index < len(
-                    daily_weather.get("temperature_2m_max", [])
-                ) else None
+                daily_weather.get("temperature_2m_max", [])[index]
+                if index < len(daily_weather.get("temperature_2m_max", []))
+                else None
             ),
-
             "temperature_min": (
-                daily_weather.get(
-                    "temperature_2m_min", []
-                )[index]
-                if index < len(
-                    daily_weather.get("temperature_2m_min", [])
-                ) else None
+                daily_weather.get("temperature_2m_min", [])[index]
+                if index < len(daily_weather.get("temperature_2m_min", []))
+                else None
             ),
-
             "precipitation_probability": (
-                daily_weather.get(
-                    "precipitation_probability_max", []
-                )[index]
-                if index < len(
-                    daily_weather.get(
-                        "precipitation_probability_max", []
-                    )
-                ) else None
+                daily_weather.get("precipitation_probability_max", [])[index]
+                if index < len(daily_weather.get("precipitation_probability_max", []))
+                else None
             )
-
         })
 
     return {
-
         "location": "Bengaluru",
-
         "aqi": current_aqi,
-
         "aqi_category": category(current_aqi),
-
         "pm2_5": current_pm25,
-
         "pm10": current_pm10,
-
-        "temperature": to_number(
-            current_weather.get("temperature_2m")
+        "temperature": to_number(current_weather.get("temperature_2m")),
+        "feels_like": to_number(current_weather.get("apparent_temperature")),
+        "humidity": to_number(current_weather.get("relative_humidity_2m")),
+        "weather_code": current_weather.get("weather_code"),
+        "observation_time": (
+            current_weather.get("time")
+            or current_air.get("time")
         ),
-
-        "feels_like": to_number(
-            current_weather.get("apparent_temperature")
-        ),
-
-        "humidity": to_number(
-            current_weather.get("relative_humidity_2m")
-        ),
-
-        "weather_code": current_weather.get(
-            "weather_code"
-        ),
-
-        "observation_time": current_weather.get(
-            "time"
-        ) or current_air.get("time"),
-
         "forecast": forecast,
-
         "forecast_aqi_days": sum(
             1 for item in forecast
             if item["average_aqi"] is not None
         ),
-
         "sources": {
-
-            "weather": (
-                "Open-Meteo"
-                if weather else None
-            ),
-
+            "weather": "Open-Meteo" if weather else None,
             "air_quality": (
                 "Open-Meteo Air Quality API"
                 if air_quality else None
             ),
-
             "dataset": (
                 "Existing Bengaluru AQI dataset"
                 if dataset_aqi is not None else None
             )
-
         },
-
         "data_warnings": [
             warning for warning in [
                 weather_error,
                 air_quality_error
             ] if warning
         ]
-
     }
 
 
-# ------------------------------------------------------------
-# PERSONALIZED RISK AND RECOMMENDATIONS
-# ------------------------------------------------------------
+# ============================================================
+# 24. PERSONALIZED RISK AND RECOMMENDATIONS
+# ============================================================
 
 def build_health_advisory(profile, environment):
 
@@ -1210,7 +998,6 @@ def build_health_advisory(profile, environment):
 
     sensitivity = profile.sensitivity.lower()
 
-    # Emergency symptom warning.
     emergency_terms = [
         "difficulty breathing",
         "severe breathlessness",
@@ -1225,19 +1012,12 @@ def build_health_advisory(profile, environment):
     )
 
     if emergency:
-
         risk_level = "Urgent medical attention"
-
     elif aqi is None:
-
         risk_level = "Environmental data unavailable"
-
     elif aqi <= 50:
-
         risk_level = "Lower environmental concern"
-
     elif aqi <= 100:
-
         risk_level = (
             "Extra awareness recommended"
             if (
@@ -1247,24 +1027,15 @@ def build_health_advisory(profile, environment):
             )
             else "Moderate environmental concern"
         )
-
     elif aqi <= 150:
-
         risk_level = "Increased precautions recommended"
-
     elif aqi <= 200:
-
         risk_level = "High environmental concern"
-
     elif aqi <= 300:
-
         risk_level = "Very high environmental concern"
-
     else:
-
         risk_level = "Severe environmental concern"
 
-    # General AQI-based recommendations.
     actions = []
 
     if aqi is None:
@@ -1343,85 +1114,69 @@ def build_health_advisory(profile, environment):
         "healthcare guidance."
     )
 
-    # Condition-specific advice.
     condition_advice = []
 
     condition_rules = {
-
         "asthma": (
             "Follow your prescribed asthma action plan, keep "
             "your prescribed rescue medication accessible, "
             "and reduce exposure to pollution triggers."
         ),
-
         "bronchitis": (
             "Reduce exposure to smoke, dust and polluted air. "
             "Seek medical advice if coughing or breathing "
             "symptoms worsen or persist."
         ),
-
         "copd (chronic obstructive pulmonary disease)": (
             "Follow your clinician's COPD management plan, "
             "avoid strenuous outdoor exposure during poor "
-            "air quality, and keep prescribed medication "
-            "available."
+            "air quality, and keep prescribed medication available."
         ),
-
         "copd": (
             "Follow your clinician's COPD management plan, "
             "avoid strenuous outdoor exposure during poor "
-            "air quality, and keep prescribed medication "
-            "available."
+            "air quality, and keep prescribed medication available."
         ),
-
         "allergies": (
             "Reduce exposure to known airborne allergens, "
             "monitor local conditions, and follow your "
             "prescribed allergy-management plan."
         ),
-
         "sinusitis": (
             "Avoid known irritants such as smoke and dust. "
             "Follow your healthcare professional's advice "
             "if sinus symptoms persist."
         ),
-
         "heart-related conditions": (
             "Avoid strenuous outdoor activity during poor "
             "air quality and follow your clinician's "
             "cardiovascular care advice."
         ),
-
         "high blood pressure": (
             "Continue your prescribed care plan. Consider "
             "avoiding strenuous outdoor exercise during "
             "periods of elevated pollution."
         ),
-
         "respiratory infections": (
             "Rest as appropriate, reduce exposure to smoke "
             "and pollution, and seek medical advice if "
             "breathing symptoms worsen."
         ),
-
         "diabetes": (
             "Continue your usual diabetes care plan. Plan "
             "indoor physical activity when outdoor conditions "
             "are unsuitable."
         ),
-
         "migraine": (
             "Track possible pollution and weather-related "
             "triggers and maintain a consistent sleep, "
             "hydration and activity routine."
         ),
-
         "skin sensitivity": (
             "Avoid known irritants and follow your usual "
             "skin-care guidance. Pollution data alone cannot "
             "predict an individual skin reaction."
         )
-
     }
 
     for condition in conditions:
@@ -1444,9 +1199,9 @@ def build_health_advisory(profile, environment):
                 ),
                 "advice": (
                     "Follow guidance from your healthcare "
-                    "professional. This platform cannot "
-                    "generate condition-specific medical "
-                    "instructions for an unspecified condition."
+                    "professional. This platform cannot generate "
+                    "condition-specific medical instructions "
+                    "for an unspecified condition."
                 )
             })
 
@@ -1478,9 +1233,8 @@ def build_health_advisory(profile, environment):
             condition_advice.append({
                 "condition": profile.other_condition.strip(),
                 "advice": (
-                    "Follow your healthcare professional's "
-                    "advice and reduce exposure to known "
-                    "environmental triggers."
+                    "Follow your healthcare professional's advice "
+                    "and reduce exposure to known environmental triggers."
                 )
             })
 
@@ -1489,8 +1243,8 @@ def build_health_advisory(profile, environment):
         actions.insert(
             0,
             "URGENT: Severe breathing difficulty, chest pain, "
-            "fainting or blue lips can indicate a medical "
-            "emergency. Seek immediate emergency medical care."
+            "fainting or blue lips can indicate a medical emergency. "
+            "Seek immediate emergency medical care."
         )
 
     elif symptoms:
@@ -1500,25 +1254,18 @@ def build_health_advisory(profile, environment):
             "contact a qualified healthcare professional."
         )
 
-    # Explain environmental context without diagnosing.
     reasons = []
 
     if aqi is not None and aqi > 100:
 
         reasons.append(
-            f"The current US AQI is {aqi} "
-            f"({category(aqi)})."
+            f"The current US AQI is {aqi} ({category(aqi)})."
         )
 
         if any(
             word in condition
             for condition in conditions
-            for word in [
-                "asthma",
-                "bronchitis",
-                "copd",
-                "respiratory"
-            ]
+            for word in ["asthma", "bronchitis", "copd", "respiratory"]
         ):
 
             reasons.append(
@@ -1529,24 +1276,20 @@ def build_health_advisory(profile, environment):
         if any(
             word in condition
             for condition in conditions
-            for word in [
-                "heart",
-                "blood pressure"
-            ]
+            for word in ["heart", "blood pressure"]
         ):
 
             reasons.append(
                 "People with cardiovascular conditions should "
-                "follow their clinician's advice during "
-                "periods of elevated air pollution."
+                "follow their clinician's advice during periods "
+                "of elevated air pollution."
             )
 
     elif aqi is not None:
 
         reasons.append(
-            f"The current US AQI is {aqi} "
-            f"({category(aqi)}). AQI alone cannot determine "
-            "your individual medical risk."
+            f"The current US AQI is {aqi} ({category(aqi)}). "
+            "AQI alone cannot determine your individual medical risk."
         )
 
     else:
@@ -1557,33 +1300,24 @@ def build_health_advisory(profile, environment):
         )
 
     return {
-
         "risk_level": risk_level,
-
         "aqi": aqi,
-
         "aqi_category": category(aqi),
-
         "reasons": reasons,
-
         "today_actions": actions,
-
         "condition_advice": condition_advice,
-
         "emergency": emergency,
-
         "disclaimer": (
             "BreatheSafe AI provides general environmental "
             "health awareness, not diagnosis or medical advice. "
             "Individual risk depends on many factors beyond AQI."
         )
-
     }
 
 
-# ------------------------------------------------------------
-# GENERATE PERSONALIZED HEALTH ADVISORY
-# ------------------------------------------------------------
+# ============================================================
+# 25. GENERATE PERSONALIZED HEALTH ADVISORY
+# ============================================================
 
 @app.post("/api/breathe-safe/advisory")
 def generate_breathe_safe_advisory(profile: HealthProfile):
@@ -1596,19 +1330,15 @@ def generate_breathe_safe_advisory(profile: HealthProfile):
     )
 
     return {
-
         "environment": environment,
-
         "advisory": advisory,
-
         "profile": profile.model_dump()
-
     }
 
 
-# ------------------------------------------------------------
-# BREATHE SAFE AI CHAT ASSISTANT
-# ------------------------------------------------------------
+# ============================================================
+# 26. BREATHE SAFE AI CHAT ASSISTANT
+# ============================================================
 
 @app.post("/api/breathe-safe/chat")
 def breathe_safe_chat(request: HealthChatRequest):
@@ -1652,10 +1382,7 @@ def breathe_safe_chat(request: HealthChatRequest):
         "unconscious"
     ]
 
-    if any(
-        word in lower_question
-        for word in emergency_words
-    ):
+    if any(word in lower_question for word in emergency_words):
 
         reply = (
             "Your symptoms may indicate a medical emergency. "
@@ -1680,65 +1407,47 @@ def breathe_safe_chat(request: HealthChatRequest):
             f"{environment.get('aqi', 'unavailable')} "
             f"({environment.get('aqi_category', 'Unavailable')}). "
             f"{' '.join(advisory['today_actions'][:3])} "
-            "Check conditions again near the time you plan "
-            "to go outside."
+            "Check conditions again near the time you plan to go outside."
         )
 
     elif any(
         word in lower_question
-        for word in [
-            "mask",
-            "n95",
-            "wear a mask"
-        ]
+        for word in ["mask", "n95", "wear a mask"]
     ):
 
         reply = (
             "An appropriately fitted N95 respirator can reduce "
-            "exposure to airborne particles when outdoor "
-            "exposure cannot be avoided. It does not protect "
-            "against all gases and is not a substitute for "
-            "reducing exposure. Follow your healthcare "
-            "professional's advice if you have difficulty "
-            "breathing or a medical condition."
+            "exposure to airborne particles when outdoor exposure "
+            "cannot be avoided. It does not protect against all gases "
+            "and is not a substitute for reducing exposure. Follow "
+            "your healthcare professional's advice if you have "
+            "difficulty breathing or a medical condition."
         )
 
     elif any(
         word in lower_question
-        for word in [
-            "indoor",
-            "home",
-            "windows",
-            "air purifier"
-        ]
+        for word in ["indoor", "home", "windows", "air purifier"]
     ):
 
         reply = (
-            "To improve indoor air quality, avoid smoking "
-            "and incense, reduce dust, and consider a properly "
-            "sized air purifier with a HEPA filter if available. "
-            "Close windows during high outdoor pollution periods "
-            "and ventilate when outdoor air quality improves. "
-            "Maintain comfortable indoor humidity."
+            "To improve indoor air quality, avoid smoking and incense, "
+            "reduce dust, and consider a properly sized air purifier "
+            "with a HEPA filter if available. Close windows during high "
+            "outdoor pollution periods and ventilate when outdoor air "
+            "quality improves. Maintain comfortable indoor humidity."
         )
 
     elif any(
         word in lower_question
-        for word in [
-            "asthma",
-            "copd",
-            "bronchitis",
-            "respiratory"
-        ]
+        for word in ["asthma", "copd", "bronchitis", "respiratory"]
     ):
 
         reply = (
-            "People with respiratory conditions can be more "
-            "sensitive to air pollution. Follow your prescribed "
-            "action or treatment plan, keep prescribed medication "
-            "accessible, and reduce exposure to pollution "
-            "triggers. Contact your healthcare professional "
-            "if symptoms worsen or persist."
+            "People with respiratory conditions can be more sensitive "
+            "to air pollution. Follow your prescribed action or "
+            "treatment plan, keep prescribed medication accessible, "
+            "and reduce exposure to pollution triggers. Contact your "
+            "healthcare professional if symptoms worsen or persist."
         )
 
     else:
@@ -1759,13 +1468,8 @@ def breathe_safe_chat(request: HealthChatRequest):
         )
 
     return {
-
         "reply": reply,
-
         "risk_level": advisory["risk_level"],
-
         "emergency": advisory["emergency"],
-
         "disclaimer": advisory["disclaimer"]
-
     }
