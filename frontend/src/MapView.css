@@ -1,0 +1,150 @@
+
+.map-section {
+  background: #ffffff;
+  padding: 22px;
+  border-radius: 18px;
+  margin: 20px 0;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+}
+
+.map-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  gap: 12px;
+}
+
+.map-heading h2 {
+  margin: 0 0 6px;
+  color: #263449;
+}
+
+.map-heading p {
+  margin: 0;
+  color: #718096;
+  font-size: 13px;
+}
+
+.map-heading > span {
+  background: #e9f5ff;
+  color: #2875b9;
+  padding: 8px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(230px, 1fr);
+  gap: 18px;
+}
+
+.map-container {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.bengaluru-map {
+  height: 480px;
+  width: 100%;
+  z-index: 1;
+}
+
+.map-details {
+  background: #f7faff;
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+
+.map-details h3 {
+  color: #263449;
+  margin-top: 0;
+}
+
+.selected-aqi {
+  background: white;
+  border: 2px solid;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.selected-aqi strong {
+  font-size: 38px;
+}
+
+.selected-aqi span {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.map-details h4 {
+  margin-bottom: 10px;
+}
+
+.pollutant-list p {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 8px 0;
+  margin: 0;
+  color: #475569;
+}
+
+.pollutant-list strong {
+  color: #1e293b;
+}
+
+.map-timestamp {
+  color: #64748b;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.map-empty {
+  color: #64748b;
+  padding-top: 50px;
+  text-align: center;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 18px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-legend i {
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+}
+
+.map-disclaimer {
+  color: #64748b;
+  font-size: 11px;
+  margin-top: 14px;
+}
+
+@media (max-width: 750px) {
+  .map-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .bengaluru-map {
+    height: 350px;
+  }
+}

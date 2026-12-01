@@ -1,0 +1,13 @@
+.env
+.venv/
+.venv-1/
+node_modules/
+frontend/node_modules/
+__pycache__/
+
+.env.production
+
+data/live/collector_log.txt
+data/live/*backup*.csv
+data/live/*before_cleanup*.csv
+scripts/*.py.txt

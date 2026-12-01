@@ -1,0 +1,36 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Python environments
+.venv/
+.venv-1/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node dependencies
+node_modules/
+frontend/node_modules/
+
+# Build output
+frontend/dist/
+dist/
+build/
+
+# Logs
+*.log
+data/live/collector_log.txt
+
+# Dataset backups
+data/live/*backup*.csv
+data/live/*before_cleanup*.csv
+
+# Editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db
